@@ -1,0 +1,183 @@
+#1) GET - Obtener todos los registros
+@app.get("/products")
+def get_products():
+  
+    try:
+        products = Products.query.all()
+        return {"products": products}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+        
+#2) GET – Obtener un registro por ID
+@app.get("/products/{product_id}")
+def get_product(product_id: int):
+    try:
+        product = Products.query.get(product_id)
+
+        if not product:raise HTTPException(status_code=404, detail="Product not found")
+
+        return {"product": product}
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+#3) POST – Crear un registro
+@app.post("/products")
+def create_product(product_data: ProductCreate):
+    try:
+        new_product = Products(name=product_data.name, price=product_data.price)
+
+        db_session.add(new_product)
+        db_session.commit()
+        db_session.refresh(new_product)
+
+        return new_product
+
+    except Exception as e:
+        db_session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+#4) PUT – Modificar un registro
+@app.put("/products/{product_id}")
+def update_product(product_id: int, product_data: ProductCreate):
+    try:
+        product = Products.query.get(product_id)
+
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+
+        product.name = product_data.name
+        product.price = product_data.price
+
+        db_session.add(product)
+        db_session.commit()
+        db_session.refresh(product)
+
+        return product
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        db_session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+#5) DELETE – Eliminar un registro
+@app.delete("/products/{product_id}")
+def delete_product(product_id: int):
+    try:
+        product = Products.query.get(product_id)
+
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+
+        db_session.delete(product)
+        db_session.commit()
+
+        return {"message": "Product deleted successfully"}
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        db_session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+#6) Agregar un producto a un carrito
+@app.post("/carts/{cart_id}/products")
+def add_product_to_cart(cart_id: int, product_data: CartItemCreate):
+    try:
+        cart = Carts.query.get(cart_id)
+
+        if not cart:
+            raise HTTPException(status_code=404, detail="Cart not found")
+
+        product = Products.query.get(product_data.product_id)
+
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+
+        cart_item = CartItems.query.filter_by(cart_id=cart.id, product_id=product.id).first()
+
+        if cart_item:
+            cart_item.quantity += product_data.quantity
+        else:
+            cart_item = CartItems(cart_id=cart.id, product_id=product.id, quantity=product_data.quantity)
+            db_session.add(cart_item)
+
+        db_session.commit()
+
+        return {"message": "Product added successfully"}
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        db_session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+#7) Quitar un producto de un carrito
+@app.delete("/carts/{cart_id}/products/{product_id}")
+def remove_product_from_cart(cart_id: int, product_id: int):
+    try:
+        cart = Carts.query.get(cart_id)
+
+        if not cart:
+            raise HTTPException(status_code=404, detail="Cart not found")
+
+        cart_item = CartItems.query.filter_by(cart_id=cart.id, product_id=product_id).first()
+
+        if not cart_item:
+            raise HTTPException(status_code=404, detail="Product not found in cart")
+
+        db_session.delete(cart_item)
+        db_session.commit()
+
+        return {"message": "Product removed successfully"}
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        db_session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+#8) Crear una venta
+@app.post("/sales")
+def create_sale(sale_data: SaleCreate):
+    try:
+        cart = Carts.query.get(sale_data.cart_id)
+
+        if not cart:
+            raise HTTPException(status_code=404, detail="Cart not found")
+
+        if cart.status != "close":
+            raise HTTPException(status_code=400, detail="Cart must be closed")
+
+        total_price = sum(item.quantity * item.product.price for item in cart.items)
+
+        new_sale = Sales(date=sale_data.date, time=sale_data.time, cart_id=cart.id, total_price=total_price)
+
+        db_session.add(new_sale)
+        db_session.commit()
+        db_session.refresh(new_sale)
+
+        return new_sale
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        db_session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
